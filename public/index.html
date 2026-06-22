@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>方向探索 · 高考后你可以往哪走</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --purple: #534AB7; --purple-light: #EEEDFE; --purple-mid: #7F77DD; --purple-dark: #3C3489;
+  --text: #1a1a1a; --text2: #5a5a5a; --text3: #999;
+  --border: rgba(0,0,0,0.11); --border2: rgba(0,0,0,0.2);
+  --bg: #fff; --bg2: #f8f8f7; --bg3: #f2f1ef;
+  --radius: 10px; --radius-lg: 14px;
+  --green-light: #EAF3DE; --green: #3B6D11;
+  --amber-light: #FAEEDA; --amber: #854F0B;
+  --gray-light: #F1EFE8; --gray: #5F5E5A;
+}
+
+body {
+  font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: var(--bg3); color: var(--text);
+  min-height: 100vh; font-size: 15px; line-height: 1.6;
+}
+
+.page { max-width: 580px; margin: 0 auto; padding: 2rem 1.25rem 5rem; }
+
+.screen { display: none; }
+.screen.on { display: block; }
+
+/* top */
+.topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2rem; }
+.logo { font-size: 14px; font-weight: 600; color: var(--purple); display: flex; align-items: center; gap: 6px; }
+
+/* progress */
+.prog-wrap { margin-bottom: 1.75rem; }
+.prog-track { background: var(--bg3); border-radius: 4px; height: 4px; overflow: hidden; }
+.prog-fill { height: 100%; background: var(--purple); border-radius: 4px; transition: width .4s ease; }
+.prog-label { font-size: 12px; color: var(--text3); margin-top: 6px; }
+
+/* typography */
+.tag { display: inline-block; background: var(--purple-light); color: var(--purple); font-size: 11px; font-weight: 500; padding: 3px 11px; border-radius: 20px; margin-bottom: .875rem; }
+.h1 { font-size: 22px; font-weight: 600; color: var(--text); line-height: 1.35; margin-bottom: .5rem; }
+.h2 { font-size: 16px; font-weight: 600; color: var(--text); margin-bottom: .375rem; }
+.sub { font-size: 14px; color: var(--text2); line-height: 1.7; margin-bottom: 1.5rem; }
+
+/* quote */
+.quote { border-left: 3px solid var(--purple-mid); background: var(--purple-light); padding: .875rem 1rem; margin-bottom: 1.5rem; }
+.quote p { font-size: 13px; color: var(--purple-dark); line-height: 1.7; }
+.quote .who { font-size: 11px; color: var(--purple); margin-top: 6px; }
+
+/* options */
+.opts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 1.25rem; }
+.opts.grid2 { display: grid; grid-template-columns: 1fr 1fr; }
+.opts.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; }
+
+.opt {
+  border: 0.5px solid var(--border); border-radius: var(--radius);
+  padding: 11px 14px; cursor: pointer; background: var(--bg); transition: all .14s; text-align: left;
+}
+.opt:hover { border-color: var(--purple-mid); background: var(--purple-light); }
+.opt.sel { border: 1.5px solid var(--purple); background: var(--purple-light); }
+.opt .ot { font-size: 13px; font-weight: 500; color: var(--text); }
+.opt .od { font-size: 12px; color: var(--text3); margin-top: 2px; line-height: 1.4; }
+.opt.sel .ot { color: var(--purple-dark); }
+.opt.sel .od { color: var(--purple); }
+
+.pair-q { margin-bottom: 1.25rem; }
+.pair-label { font-size: 14px; font-weight: 500; color: var(--text); margin-bottom: 8px; }
+.pair-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pair-opt {
+  border: 0.5px solid var(--border); border-radius: var(--radius);
+  padding: 10px 14px; cursor: pointer; background: var(--bg);
+  font-size: 13px; color: var(--text); transition: all .14s; text-align: center;
+}
+.pair-opt:hover { border-color: var(--purple-mid); background: var(--purple-light); }
+.pair-opt.sel { border: 1.5px solid var(--purple); background: var(--purple-light); color: var(--purple-dark); font-weight: 500; }
+
+/* form */
+.field { margin-bottom: 1.25rem; }
+.field-label { font-size: 13px; color: var(--text2); margin-bottom: 6px; display: block; }
+.field-label span { color: var(--text3); font-size: 12px; }
+textarea, select {
+  width: 100%; border: 0.5px solid var(--border); border-radius: var(--radius);
+  padding: 10px 14px; font-size: 14px; background: var(--bg); color: var(--text);
+  font-family: inherit; resize: vertical; transition: border-color .15s;
+}
+textarea { min-height: 72px; }
+textarea:focus, select:focus { outline: none; border-color: var(--purple); }
+select { height: 42px; }
+
+/* buttons */
+.btn {
+  background: var(--purple); color: #fff; border: none; border-radius: var(--radius);
+  padding: 12px 28px; font-size: 14px; font-weight: 500; cursor: pointer;
+  transition: opacity .15s; display: inline-flex; align-items: center; gap: 7px;
+}
+.btn:hover { opacity: .87; }
+.btn:disabled { opacity: .35; cursor: default; }
+.btn.full { width: 100%; justify-content: center; }
+.btn-ghost {
+  background: transparent; border: 0.5px solid var(--border); border-radius: var(--radius);
+  padding: 12px 20px; font-size: 14px; color: var(--text); cursor: pointer; transition: background .15s;
+}
+.btn-ghost:hover { background: var(--bg2); }
+.nav { display: flex; gap: 10px; margin-top: 1.75rem; }
+.nav .btn { flex: 1; justify-content: center; }
+
+/* loading */
+.loading-box { text-align: center; padding: 5rem 0; }
+.spin { display: inline-block; animation: spin 1.1s linear infinite; font-size: 38px; color: var(--purple); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-msg { font-size: 15px; color: var(--text2); margin-top: 1.25rem; font-weight: 500; }
+.loading-sub { font-size: 13px; color: var(--text3); margin-top: 6px; }
+
+/* report */
+.report-meta { font-size: 13px; color: var(--text2); margin-top: 4px; margin-bottom: 1.5rem; }
+.ai-output {
+  background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg);
+  padding: 1.25rem 1.5rem; margin-bottom: 1.25rem;
+  font-size: 14px; color: var(--text); line-height: 1.85; white-space: pre-wrap; word-break: break-word;
+}
+.ai-output h3 { font-size: 15px; font-weight: 600; color: var(--purple); margin: 1.25rem 0 .5rem; }
+.ai-output h3:first-child { margin-top: 0; }
+
+.creator-note { background: var(--gray-light); border-radius: var(--radius); padding: 1rem 1.25rem; margin-bottom: 1.25rem; }
+.creator-note .note-label { font-size: 11px; color: var(--gray); margin-bottom: 6px; }
+.creator-note p { font-size: 13px; color: #2C2C2A; line-height: 1.7; }
+
+.share-cta { background: var(--purple-light); border-radius: var(--radius-lg); padding: 1.25rem; text-align: center; margin-bottom: 1rem; }
+.share-cta p { font-size: 13px; color: var(--purple-dark); margin-bottom: .875rem; line-height: 1.6; }
+
+.err-box { background: #FCEBEB; border-radius: var(--radius); padding: 1rem 1.25rem; margin-bottom: 1rem; font-size: 13px; color: #A32D2D; line-height: 1.6; }
+
+.restart { text-align: center; margin-top: 10px; }
+.restart button { background: none; border: none; font-size: 12px; color: var(--text3); cursor: pointer; text-decoration: underline; }
+
+.divider { border: none; border-top: 0.5px solid var(--border); margin: 1.5rem 0; }
+.small-note { font-size: 12px; color: var(--text3); margin-top: 6px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="topbar">
+    <div class="logo"><i class="ti ti-route"></i> 方向探索</div>
+  </div>
+
+  <!-- ── 欢迎页 ── -->
+  <div class="screen on" id="s0">
+    <div class="tag">高考后 · 大一新生 专属</div>
+    <div class="h1">先弄清楚你是谁<br>再告诉你可以往哪走</div>
+    <div class="sub">不是 MBTI 测试，不给你贴标签。这里的问题都和你接下来的选择直接相关——专业、城市、大学四年怎么过。</div>
+
+    <div class="quote">
+      <p>我 18 岁的时候什么都想试，各种兼职，各种方向，折腾了好几年才慢慢摸清楚自己是谁。我做这个工具，就是想让你少走一点我走过的弯路。</p>
+      <div class="who">—— 来自抖音「高考志愿&城市选择」系列内容</div>
+    </div>
+
+    <p style="font-size:13px;color:var(--text2);margin-bottom:1.5rem;">大约需要 3 分钟 · AI 根据你的情况生成专属分析报告</p>
+    <button class="btn full" onclick="go('s1')">开始 <i class="ti ti-arrow-right"></i></button>
+  </div>
+
+  <!-- ── Step 1：基本情况 ── -->
+  <div class="screen" id="s1">
+    <div class="prog-wrap">
+      <div class="prog-track"><div class="prog-fill" style="width:20%"></div></div>
+      <div class="prog-label">第 1 步 / 共 4 步 · 基本情况</div>
+    </div>
+    <div class="h2">先说说你的基本情况</div>
+    <div class="sub">这些直接影响你实际能选的学校和城市。</div>
+
+    <div class="field-label">高考分数大概在哪个区间？</div>
+    <div class="opts" id="score-opts">
+      <div class="opt" onclick="pick(this,'score','700分以上')"><div class="ot">700 分以上</div><div class="od">顶尖层次，985 核心校可冲</div></div>
+      <div class="opt" onclick="pick(this,'score','650-700分')"><div class="ot">650–700 分</div><div class="od">985 院校稳进，顶尖专业可期</div></div>
+      <div class="opt" onclick="pick(this,'score','600-650分')"><div class="ot">600–650 分</div><div class="od">211 稳，部分 985 可冲</div></div>
+      <div class="opt" onclick="pick(this,'score','550-600分')"><div class="ot">550–600 分</div><div class="od">一本中段，省外好学校可考虑</div></div>
+      <div class="opt" onclick="pick(this,'score','500-550分')"><div class="ot">500–550 分</div><div class="od">一本偏下 / 二本上段</div></div>
+      <div class="opt" onclick="pick(this,'score','500分以下')"><div class="ot">500 分以下</div><div class="od">二本 / 专科，方向选择更重要</div></div>
+    </div>
+
+    <div class="field">
+      <label class="field-label">你在哪个省 / 直辖市？</label>
+      <select id="province-sel" onchange="A.province=this.value;checkS1()">
+        <option value="">请选择省份</option>
+        <optgroup label="直辖市"><option>北京</option><option>上海</option><option>天津</option><option>重庆</option></optgroup>
+        <optgroup label="东部"><option>广东</option><option>浙江</option><option>江苏</option><option>山东</option><option>福建</option><option>河北</option><option>辽宁</option></optgroup>
+        <optgroup label="中部"><option>河南</option><option>湖北</option><option>湖南</option><option>安徽</option><option>江西</option><option>山西</option><option>吉林</option><option>黑龙江</option><option>内蒙古</option></optgroup>
+        <optgroup label="西部"><option>四川</option><option>陕西</option><option>云南</option><option>贵州</option><option>广西</option><option>甘肃</option><option>宁夏</option><option>新疆</option><option>西藏</option><option>青海</option><option>海南</option></optgroup>
+      </select>
+    </div>
+
+    <div class="field-label">家里经济情况大概？</div>
+    <div class="opts grid3" id="family-opts">
+      <div class="opt" onclick="pick(this,'family','较为紧张，读书需要贷款或打工')"><div class="ot">比较紧张</div><div class="od">读书需要贷款</div></div>
+      <div class="opt" onclick="pick(this,'family','普通水平，够用但没有余裕')"><div class="ot">普通水平</div><div class="od">够用没有余裕</div></div>
+      <div class="opt" onclick="pick(this,'family','条件较好，出国或创业有底气')"><div class="ot">条件较好</div><div class="od">出国读研可考虑</div></div>
+    </div>
+
+    <div class="nav">
+      <button class="btn-ghost" onclick="go('s0')">返回</button>
+      <button class="btn" id="s1-next" disabled onclick="go('s2')">下一步</button>
+    </div>
+  </div>
+
+  <!-- ── Step 2：生活方式 ── -->
+  <div class="screen" id="s2">
+    <div class="prog-wrap">
+      <div class="prog-track"><div class="prog-fill" style="width:45%"></div></div>
+      <div class="prog-label">第 2 步 / 共 4 步 · 你想要什么样的生活</div>
+    </div>
+    <div class="h2">你想要什么样的生活？</div>
+    <div class="sub">这比分数更能决定你应该去哪个城市、选什么方向。</div>
+
+    <div class="field-label">想象 30 岁的你，最接近哪种状态？<span>（最多选 2 个）</span></div>
+    <div class="opts" id="life-opts">
+      <div class="opt multi" onclick="multiPick(this,'life','在大城市打拼，收入高压力大，每天都在进步')"><div class="ot">在大城市打拼，收入高、压力大，每天都在进步</div></div>
+      <div class="opt multi" onclick="multiPick(this,'life','在省会城市有稳定工作，下班有自己的时间和生活')"><div class="ot">省会城市，工作稳定，下班有自己的时间和生活</div></div>
+      <div class="opt multi" onclick="multiPick(this,'life','在家乡或周边城市，离家人近，家庭是最重要的')"><div class="ot">离家近，在家乡或周边城市，家人是最重要的</div></div>
+      <div class="opt multi" onclick="multiPick(this,'life','不在意城市，做自己真正热爱的事，哪怕收入一般')"><div class="ot">不在意城市，做自己真正热爱的事，哪怕收入一般</div></div>
+      <div class="opt multi" onclick="multiPick(this,'life','想见识多种可能，不想太早被一个地方框死')"><div class="ot">见识多种可能，不想太早被一个地方框死</div></div>
+    </div>
+
+    <div class="field-label">对工作强度，你怎么看？</div>
+    <div class="opts grid2" id="intensity-opts">
+      <div class="opt" onclick="pick(this,'intensity','愿意高强度工作换取高收入')"><div class="ot">卷得动</div><div class="od">高薪高强度，值了</div></div>
+      <div class="opt" onclick="pick(this,'intensity','适度努力，留时间给自己')"><div class="ot">适度拼搏</div><div class="od">努力但要有自己的时间</div></div>
+      <div class="opt" onclick="pick(this,'intensity','追求稳定，不要太大压力')"><div class="ot">追求稳定</div><div class="od">安稳比收入更重要</div></div>
+      <div class="opt" onclick="pick(this,'intensity','要高度灵活性，不被时间地点绑死')"><div class="ot">要灵活性</div><div class="od">不想被固定时间地点绑死</div></div>
+    </div>
+
+    <div class="nav">
+      <button class="btn-ghost" onclick="go('s1')">返回</button>
+      <button class="btn" onclick="checkAndGo('s3','intensity')">下一步</button>
+    </div>
+  </div>
+
+  <!-- ── Step 3：性格倾向 ── -->
+  <div class="screen" id="s3">
+    <div class="prog-wrap">
+      <div class="prog-track"><div class="prog-fill" style="width:68%"></div></div>
+      <div class="prog-label">第 3 步 / 共 4 步 · 你是什么样的人</div>
+    </div>
+    <div class="h2">几个关于你的问题</div>
+    <div class="sub">不是要贴标签，是想更准确地了解你的思考和工作方式。</div>
+
+    <div class="pair-q">
+      <div class="pair-label">遇到不懂的新问题，你第一反应是？</div>
+      <div class="pair-opts">
+        <div class="pair-opt" onclick="pairPick(this,'think','先自己查资料研究')">先自己查、研究</div>
+        <div class="pair-opt" onclick="pairPick(this,'think','直接动手试试看')">直接动手试试</div>
+      </div>
+    </div>
+    <div class="pair-q">
+      <div class="pair-label">面对激烈的竞争环境，你会？</div>
+      <div class="pair-opts">
+        <div class="pair-opt" onclick="pairPick(this,'compete','感到兴奋，竞争能激励我')">有点兴奋，能激励我</div>
+        <div class="pair-opt" onclick="pairPick(this,'compete','压力很大，倾向于绕开竞争')">压力大，想绕开</div>
+      </div>
+    </div>
+    <div class="pair-q">
+      <div class="pair-label">做重要决定时，你更依赖？</div>
+      <div class="pair-opts">
+        <div class="pair-opt" onclick="pairPick(this,'decide','数据和逻辑分析')">数据和逻辑</div>
+        <div class="pair-opt" onclick="pairPick(this,'decide','感觉和直觉')">感觉和直觉</div>
+      </div>
+    </div>
+    <div class="pair-q">
+      <div class="pair-label">你更享受哪种工作状态？</div>
+      <div class="pair-opts">
+        <div class="pair-opt" onclick="pairPick(this,'work','独立深入钻研一件事')">独立深入钻研</div>
+        <div class="pair-opt" onclick="pairPick(this,'work','和人协作沟通表达')">与人协作沟通</div>
+      </div>
+    </div>
+
+    <div class="nav">
+      <button class="btn-ghost" onclick="go('s2')">返回</button>
+      <button class="btn" onclick="checkAndGo('s4','think','compete','decide','work')">下一步</button>
+    </div>
+  </div>
+
+  <!-- ── Step 4：兴趣与困惑 ── -->
+  <div class="screen" id="s4">
+    <div class="prog-wrap">
+      <div class="prog-track"><div class="prog-fill" style="width:88%"></div></div>
+      <div class="prog-label">第 4 步 / 共 4 步 · 最真实的你</div>
+    </div>
+    <div class="h2">最后几个问题，聊聊更真实的你</div>
+    <div class="sub">不强制填，但填得越真实，报告就越准、越有用。</div>
+
+    <div class="field">
+      <label class="field-label">有没有特别感兴趣的事或领域？<span>（哪怕只是"感觉还不错"）</span></label>
+      <textarea id="interest" placeholder="比如：喜欢研究手机数码、对心理学很感兴趣、喜欢剪视频、对商业感觉挺好……"></textarea>
+    </div>
+    <div class="field">
+      <label class="field-label">有没有特别抗拒的？<span>（不想进什么行业或做什么工作）</span></label>
+      <textarea id="aversion" placeholder="比如：不想进工厂、不想做纯销售、不想天天加班……" style="min-height:60px;"></textarea>
+    </div>
+    <div class="field">
+      <label class="field-label">父母希望你选什么方向？你自己怎么看？</label>
+      <textarea id="parents" placeholder="比如：父母想让我考公务员，但我不太想；他们希望我学医，我没想好……" style="min-height:60px;"></textarea>
+    </div>
+    <div class="field">
+      <label class="field-label">你现在最大的困惑是什么？</label>
+      <textarea id="confused" placeholder="比如：不知道选专业还是选城市哪个更重要；感觉什么都可以又什么都不感兴趣……"></textarea>
+    </div>
+
+    <div class="nav">
+      <button class="btn-ghost" onclick="go('s3')">返回</button>
+      <button class="btn" onclick="startGenerate()"><i class="ti ti-sparkles"></i> 生成我的方向报告</button>
+    </div>
+  </div>
+
+  <!-- ── Loading ── -->
+  <div class="screen" id="s-loading">
+    <div class="loading-box">
+      <div class="spin"><i class="ti ti-loader-2"></i></div>
+      <div class="loading-msg" id="loading-msg">AI 正在分析你的情况……</div>
+      <div class="loading-sub">通常需要 10–20 秒</div>
+    </div>
+  </div>
+
+  <!-- ── 报告页 ── -->
+  <div class="screen" id="s-report">
+    <div class="tag">你的专属方向参考</div>
+    <div class="h1" id="r-title">方向分析报告</div>
+    <div class="report-meta" id="r-meta"></div>
+
+    <div id="err-box"></div>
+    <div class="ai-output" id="ai-output"></div>
+
+    <div class="creator-note">
+      <div class="note-label">来自创作者的话</div>
+      <p id="creator-note-text"></p>
+    </div>
+
+    <div class="share-cta">
+      <p>觉得有帮助？截图保存，或者分享给还在纠结志愿的朋友 ☞</p>
+      <button class="btn full" onclick="resetAll()"><i class="ti ti-refresh"></i> 重新填写</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const A = {
+  score:'', province:'', family:'',
+  life:[], intensity:'', think:'', compete:'', decide:'', work:'',
+  interest:'', aversion:'', parents:'', confused:''
+};
+
+function go(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('on'));
+  document.getElementById(id).classList.add('on');
+  window.scrollTo(0, 0);
+}
+
+function pick(el, key, val) {
+  el.closest('.opts').querySelectorAll('.opt:not(.multi)').forEach(o => o.classList.remove('sel'));
+  el.classList.add('sel');
+  A[key] = val;
+  if (key === 'score' || key === 'family') checkS1();
+}
+
+function multiPick(el, key, val) {
+  if (A.life.includes(val)) {
+    A.life = A.life.filter(v => v !== val);
+    el.classList.remove('sel');
+  } else if (A.life.length < 2) {
+    A.life.push(val);
+    el.classList.add('sel');
+  }
+}
+
+function pairPick(el, key, val) {
+  el.closest('.pair-opts').querySelectorAll('.pair-opt').forEach(o => o.classList.remove('sel'));
+  el.classList.add('sel');
+  A[key] = val;
+}
+
+document.getElementById('province-sel').addEventListener('change', function () {
+  A.province = this.value;
+  checkS1();
+});
+
+function checkS1() {
+  document.getElementById('s1-next').disabled = !(A.score && A.province && A.family);
+}
+
+function checkAndGo(next, ...keys) {
+  for (const k of keys) {
+    if (k === 'life' && A.life.length === 0) { alert('请至少选择一个生活方式选项'); return; }
+    if (k !== 'life' && !A[k]) { alert('请完成所有选项再继续'); return; }
+  }
+  go(next);
+}
+
+async function startGenerate() {
+  A.interest = document.getElementById('interest').value.trim();
+  A.aversion = document.getElementById('aversion').value.trim();
+  A.parents  = document.getElementById('parents').value.trim();
+  A.confused = document.getElementById('confused').value.trim();
+
+  go('s-loading');
+
+  const msgs = [
+    'AI 正在分析你的情况……',
+    '结合你所在省份和分数段……',
+    '梳理你的性格倾向……',
+    '生成个性化方向建议……',
+  ];
+  let mi = 0;
+  const t = setInterval(() => {
+    if (mi < msgs.length) document.getElementById('loading-msg').textContent = msgs[mi++];
+  }, 3000);
+
+  try {
+    const text = await callAPI(buildPrompt());
+    clearInterval(t);
+    showReport(text, null);
+  } catch (e) {
+    clearInterval(t);
+    showReport(null, e.message);
+  }
+}
+
+function buildPrompt() {
+  const yn = A.province === '云南';
+  let p = `你是一位非常了解中国高考志愿填报、城市选择和大学生涯规划的导师，自己经历过 18 岁时的迷茫与多次试错。用直接、真实、有温度的语气帮助以下这位同学，不要用"当然""好的"等套话开头。\n\n`;
+  p += `【基本情况】\n省份：${A.province}${yn ? '（云南考生）' : ''}\n分数段：${A.score}\n家庭经济：${A.family}\n\n`;
+  p += `【想要的生活】\n理想状态：${A.life.join('；') || '未填'}\n工作强度偏好：${A.intensity}\n\n`;
+  p += `【性格倾向】\n遇到新问题：${A.think}\n面对竞争：${A.compete}\n做决定依赖：${A.decide}\n工作方式：${A.work}\n\n`;
+  if (A.interest) p += `【感兴趣的事】${A.interest}\n\n`;
+  if (A.aversion) p += `【特别抗拒的事】${A.aversion}\n\n`;
+  if (A.parents)  p += `【父母期望 vs 自己的想法】${A.parents}\n\n`;
+  if (A.confused) p += `【目前最大的困惑】${A.confused}\n\n`;
+  p += `请按以下结构回答，每部分直接开始：\n\n`;
+  p += `### 你的处境，直说\n（2-3 句话，点出这个人最核心的矛盾或盲点，说大多数人不敢说的实话）\n\n`;
+  p += `### 路径 A：___\n推荐城市及理由、适合的专业方向、大学四年每年的关键动作、这条路最容易踩的一个坑\n\n`;
+  p += `### 路径 B：___\n（同上格式）\n\n`;
+  p += `### 路径 C：___\n（可以是一条更非常规的路，同上格式）\n\n`;
+  p += `### 关于你最大的困惑\n直接回应，给出具体建议，不要模糊地说"多尝试""相信自己"\n\n`;
+  p += `### 接下来这个月，做一件事\n非常具体的、下周就能开始的行动`;
+  if (yn) p += `\n\n注意：云南考生请在城市推荐中重点考虑成都、重庆、昆明、贵阳的实际性价比和可行性，以及云南分数线的特殊性。`;
+  return p;
+}
+
+async function callAPI(prompt) {
+  const res = await fetch('/api/analyze', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `请求失败 (${res.status})`);
+  return data.text;
+}
+
+function showReport(text, errMsg) {
+  document.getElementById('r-title').textContent = `${A.province} · ${A.score} · 方向分析`;
+  document.getElementById('r-meta').textContent = A.life.join(' + ') + ' · ' + A.intensity;
+
+  const errBox = document.getElementById('err-box');
+  const output = document.getElementById('ai-output');
+
+  if (errMsg) {
+    errBox.innerHTML = `<div class="err-box"><strong>出错了：</strong>${errMsg}<br><small style="opacity:.7;margin-top:4px;display:block;">刷新页面重试，或截图联系创作者</small></div>`;
+    output.style.display = 'none';
+  } else {
+    errBox.innerHTML = '';
+    output.style.display = 'block';
+    output.innerHTML = text
+      .replace(/### (.+)/g, '<h3>$1</h3>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\n/g, '<br>');
+  }
+
+  const yn = A.province === '云南';
+  const free = A.life.includes('不在意城市，做自己真正热爱的事，哪怕收入一般');
+  document.getElementById('creator-note-text').textContent = yn
+    ? '我做过很多云南考生的志愿分析。很多人第一反应是"要出去"，但出去哪里、出去做什么，这两个问题的答案差别很大。你填的内容让我觉得，你现在最需要的不是一个城市的名字，而是想清楚自己在为什么出去。'
+    : free
+    ? '18 岁的时候我也是这样——知道自己不想要什么，但不确定想要什么。我当时在厦门做过很多兼职：摆摊、拍视频、做运营……很多都失败了，但每次试错都让我离"我真正喜欢什么"近一点。所以别怕现在没答案，怕的是不敢去试。'
+    : '高考结束只是一个起点，不是终点。很多人把志愿当成命运，其实大学四年你能做的事情，比你现在能想象的多得多。这份报告给你一个参考方向——但真正的答案，得你自己在那四年里慢慢找出来。';
+
+  go('s-report');
+}
+
+function resetAll() {
+  Object.keys(A).forEach(k => { A[k] = k === 'life' ? [] : ''; });
+  document.querySelectorAll('.opt, .pair-opt').forEach(o => o.classList.remove('sel'));
+  document.getElementById('province-sel').value = '';
+  ['interest','aversion','parents','confused'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('s1-next').disabled = true;
+  document.getElementById('ai-output').style.display = 'block';
+  go('s0');
+}
+</script>
+</body>
+</html>
