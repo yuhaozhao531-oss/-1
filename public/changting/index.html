@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<script>
+(function () {
+  var path = location.pathname || "/";
+  var dir;
+  if (/\/index\.html?$/i.test(path)) dir = path.replace(/index\.html?$/i, "");
+  else if (/\.[a-z0-9]+$/i.test(path)) dir = path.replace(/[^/]+$/, "");
+  else if (path.endsWith("/")) dir = path;
+  else dir = path + "/";
+  var el = document.createElement("base");
+  el.href = dir;
+  document.head.appendChild(el);
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark" />
+<title>长汀动线 · 人与自然的物质变换</title>
+<style>
+  :root {
+    --dark: #10291d;
+    --dark2: #17382c;
+    --deep: #0c1f16;
+    --ink: #07140f;
+    --cream: #f4f0d8;
+    --cream2: #f4f1d1;
+    --cream3: #f9f5db;
+    --gold: #e6d99e;
+    --gold2: #c4a15a;
+    --mute: #c9d6b4;
+    --break: #c47a62;
+    --fix: #7aa06a;
+    --rebuild: #e6d99e;
+    --sans: "Microsoft YaHei", "微软雅黑", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei", "Droid Sans Fallback", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: #050a08;
+    color: var(--cream);
+    font-family: var(--sans);
+    overflow: hidden;
+  }
+  button, input { font-family: inherit; }
+  button { -webkit-tap-highlight-color: transparent; }
+  #stage {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: min(100vw, calc(100vh * 16 / 9));
+    height: min(100vh, calc(100vw * 9 / 16));
+    background: var(--deep);
+    overflow: hidden;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.45);
+  }
+  #map-scene {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    transition: filter .45s ease;
+  }
+  body.exploring #map-scene { filter: brightness(.38) saturate(.82); }
+  #spot {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    transition: opacity .4s ease;
+  }
+  body.exploring #spot { opacity: 0; }
+  #map-svg { width: 100%; height: 100%; display: block; }
+  .seg { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .seg.ph-break { stroke: var(--break); }
+  .seg.ph-fix { stroke: var(--fix); }
+  .seg.ph-rebuild { stroke: #d4bc74; }
+  .seg.future { opacity: .72; stroke-width: 7; stroke-dasharray: 1.5 12; }
+  .seg.done { opacity: 1; stroke-width: 8; }
+  .seg.next {
+    stroke: #f3e7b8;
+    opacity: 1;
+    stroke-width: 8;
+    stroke-dasharray: 16 11;
+    animation: march .95s linear infinite;
+    filter: drop-shadow(0 0 5px rgba(230,217,158,.65));
+  }
+  @keyframes march { to { stroke-dashoffset: -27; } }
+  .seg.draw {
+    stroke-dasharray: var(--len);
+    stroke-dashoffset: var(--len);
+    animation: draw .55s cubic-bezier(.22,.8,.24,1) forwards;
+  }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  .station { cursor: pointer; }
+  .station.locked { cursor: default; }
+  .station .ring { fill: none; stroke: #6d8a78; stroke-width: 3; }
+  .station.done .ring { stroke: var(--gold2); stroke-width: 3.5; }
+  .station.beacon .ring {
+    stroke: var(--gold);
+    stroke-width: 3;
+    stroke-dasharray: 5 7;
+    animation: beacon 10s linear infinite;
+  }
+  @keyframes beacon { to { stroke-dashoffset: -96; } }
+  .station.current .ring {
+    stroke: var(--gold);
+    stroke-width: 5;
+    filter: drop-shadow(0 0 6px rgba(230,217,158,.9));
+  }
+  .station .pulse {
+    fill: none;
+    stroke: var(--gold);
+    stroke-width: 2;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .station.current .pulse { animation: ring 1.8s ease-out infinite; }
+  @keyframes ring {
+    0% { transform: scale(.85); opacity: .75; }
+    100% { transform: scale(1.85); opacity: 0; }
+  }
+  .station.locked { opacity: .7; }
+  .station.beacon { opacity: 1; }
+  .st-label, .st-num {
+    font-family: var(--sans);
+    pointer-events: none;
+    paint-order: stroke;
+    stroke: #0c1f16;
+    stroke-width: 4px;
+    stroke-linejoin: round;
+  }
+  .st-label { font-size: 17px; font-weight: 600; fill: var(--cream); }
+  .st-label.locked { fill: #9aaf9c; font-weight: 500; }
+  .st-label.current { fill: #f6ebc4; font-size: 19px; font-weight: 700; }
+  .st-num { font-size: 11px; fill: var(--gold); font-weight: 700; }
+
+  #hud-top, #mid, #hud-bottom { position: relative; z-index: 3; }
+  #hud-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1.2rem;
+    padding: 1rem 1.15rem .35rem;
+    background: linear-gradient(180deg, rgba(8,18,14,.78), rgba(8,18,14,0));
+    pointer-events: none;
+  }
+  .title-block { max-width: 68%; pointer-events: none; }
+  .title-block h1 {
+    font-size: max(26px, calc(var(--sh) * 0.036));
+    font-weight: 700;
+    letter-spacing: .01em;
+    color: var(--cream);
+    line-height: 1.2;
+  }
+  .title-block .sub {
+    margin-top: .28em;
+    font-size: max(14px, calc(var(--sh) * 0.017));
+    color: var(--mute);
+    line-height: 1.45;
+    max-width: 46em;
+  }
+  .legend {
+    pointer-events: none;
+    background: rgba(12,31,22,.78);
+    border: 1px solid rgba(230,217,158,.3);
+    padding: .4em .75em;
+    font-size: max(13px, calc(var(--sh) * 0.016));
+    color: var(--cream2);
+    display: flex;
+    gap: .9em;
+    align-items: center;
+    white-space: nowrap;
+  }
+  .legend i {
+    display: inline-block;
+    width: .95em;
+    height: 3px;
+    margin-right: .35em;
+    vertical-align: middle;
+  }
+  .legend .b { background: var(--break); }
+  .legend .f { background: var(--fix); }
+  .legend .r { background: var(--rebuild); }
+
+  #mid { min-height: 0; }
+  #hud-cta {
+    position: absolute;
+    right: 1rem;
+    bottom: .55rem;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: .32rem;
+    max-width: min(24em, 46%);
+  }
+  body.intro #hud-cta, body.exploring #hud-cta { display: none; }
+  .where, .nextline {
+    background: rgba(12,31,22,.86);
+    border: 1px solid rgba(230,217,158,.32);
+    padding: .28em .7em;
+    line-height: 1.35;
+  }
+  .where {
+    color: var(--cream);
+    font-size: max(14px, calc(var(--sh) * 0.017));
+  }
+  .nextline {
+    color: var(--gold);
+    font-size: max(14px, calc(var(--sh) * 0.017));
+  }
+  .cta, .ghost {
+    font-size: max(16px, calc(var(--sh) * 0.021));
+    padding: .52em .95em;
+    border: 0;
+    cursor: pointer;
+    line-height: 1.25;
+  }
+  .cta {
+    background: var(--gold);
+    color: var(--dark);
+    font-weight: 700;
+    box-shadow: 0 8px 22px rgba(0,0,0,.28);
+  }
+  .cta:hover, .ghost:hover { filter: brightness(1.06); }
+  .cta:active, .ghost:active { transform: translateY(1px); }
+  .ghost {
+    background: rgba(16,41,29,.92);
+    color: var(--cream);
+    border: 1px solid rgba(230,217,158,.5);
+  }
+  kbd {
+    font-family: inherit;
+    font-weight: 600;
+    font-size: .78em;
+    margin-left: .55em;
+    opacity: .72;
+  }
+  .ghost kbd { opacity: .8; }
+
+  #hud-bottom {
+    padding: .15rem .7rem .4rem;
+    background: linear-gradient(0deg, rgba(8,18,14,.92), rgba(8,18,14,.78));
+    border-top: 1px solid rgba(230,217,158,.16);
+  }
+  .rail-phases, #minipath { display: grid; }
+  .rail-phases { grid-template-columns: 1fr 2fr 1fr 3fr 4fr; }
+  #minipath { grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 2px; }
+  .rail-phases span {
+    text-align: center;
+    font-size: max(11px, calc(var(--sh) * 0.014));
+    letter-spacing: .18em;
+    padding: .15em 0 .28em;
+    color: var(--mute);
+  }
+  .rail-phases .ph-break { color: #efc2b2; }
+  .rail-phases .ph-fix { color: #c9e0b8; }
+  .rail-phases .ph-hinge, .rail-phases .ph-rebuild, .rail-phases .ph-start { color: var(--gold); }
+  .mini-step {
+    appearance: none;
+    background: transparent;
+    border: 0;
+    border-top: 3px solid rgba(154,175,156,.35);
+    color: #6f8474;
+    padding: .28em .08em .16em;
+    cursor: default;
+    line-height: 1.15;
+    min-width: 0;
+  }
+  .mini-step b, .mini-step span { display: block; pointer-events: none; }
+  .mini-step b { font-size: max(11px, calc(var(--sh) * 0.013)); font-weight: 700; }
+  .mini-step span {
+    font-size: max(12px, calc(var(--sh) * 0.015));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mini-step[data-phase="break"] { border-top-color: #a85a3a; }
+  .mini-step[data-phase="fix"] { border-top-color: #5e8a6c; }
+  .mini-step[data-phase="hinge"], .mini-step[data-phase="rebuild"], .mini-step[data-phase="start"] { border-top-color: var(--gold2); }
+  .mini-step.done { color: var(--cream2); cursor: pointer; }
+  .mini-step.next { color: var(--gold); box-shadow: inset 0 -2px 0 var(--gold); }
+  .mini-step.current {
+    background: var(--gold);
+    color: var(--dark);
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: none;
+  }
+  .mini-step.locked { color: #66786c; }
+  .mini-step:focus-visible, .cta:focus-visible, .ghost:focus-visible {
+    outline: 2px solid #fff8df;
+    outline-offset: 2px;
+  }
+  #keys {
+    margin: .42rem -.7rem -.4rem;
+    padding: .32rem .7rem .38rem;
+    border-top: 1px solid rgba(230,217,158,.18);
+    background: rgba(5,12,9,.55);
+    text-align: center;
+    color: rgba(244,240,216,.78);
+    font-size: max(12px, calc(var(--sh) * 0.014));
+    letter-spacing: .04em;
+  }
+  body.intro #minipath { pointer-events: none; }
+
+  #tip {
+    position: absolute;
+    z-index: 5;
+    display: none;
+    max-width: 18em;
+    background: rgba(12,31,22,.95);
+    color: var(--cream);
+    border: 1px solid var(--gold);
+    padding: .45em .7em;
+    font-size: max(14px, calc(var(--sh) * 0.017));
+    line-height: 1.45;
+    pointer-events: none;
+  }
+  #tip b { color: var(--gold); display: block; margin-bottom: .12em; font-weight: 700; }
+
+  #intro {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    background: rgba(6,16,12,.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4% 4% 8%;
+    transition: opacity .4s ease, visibility .4s ease;
+  }
+  #intro.off { opacity: 0; visibility: hidden; pointer-events: none; }
+  #intro .card {
+    width: min(820px, 86%);
+    background: rgba(12,31,22,.94);
+    border: 1px solid rgba(230,217,158,.42);
+    padding: 1.5em 1.7em 1.35em;
+    box-shadow: 0 18px 50px rgba(0,0,0,.35);
+  }
+  #intro .kicker {
+    color: var(--gold);
+    font-size: max(13px, calc(var(--sh) * 0.016));
+    letter-spacing: .14em;
+    margin-bottom: .55em;
+  }
+  #intro h2 {
+    font-weight: 700;
+    font-size: max(28px, calc(var(--sh) * 0.04));
+    line-height: 1.28;
+    margin-bottom: .45em;
+  }
+  #intro p {
+    font-size: max(16px, calc(var(--sh) * 0.02));
+    line-height: 1.55;
+    color: var(--cream2);
+    margin-bottom: .55em;
+  }
+  .phase-track {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4em;
+    list-style: none;
+    margin: .2em 0 .75em;
+  }
+  .phase-track li {
+    background: rgba(230,217,158,.1);
+    border: 1px solid rgba(230,217,158,.28);
+    color: var(--gold);
+    padding: .22em .6em;
+    font-size: max(13px, calc(var(--sh) * 0.016));
+    letter-spacing: .06em;
+  }
+  .key-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4em .7em;
+    margin: .2em 0 .9em;
+    color: var(--gold);
+    font-size: max(14px, calc(var(--sh) * 0.017));
+  }
+  .key-row span { white-space: nowrap; }
+  #intro .cta { font-size: max(17px, calc(var(--sh) * 0.022)); padding: .55em 1.15em; }
+
+  #explore {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    padding: .35rem 1rem .45rem;
+    display: grid;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(14px);
+    transition: opacity .34s ease, transform .4s cubic-bezier(.16,.84,.32,1), visibility .34s;
+    pointer-events: none;
+  }
+  #explore.show {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+  .sheet {
+    pointer-events: auto;
+    min-height: 0;
+    height: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    background: #10291d;
+    border: 1px solid rgba(230,217,158,.38);
+    box-shadow: 0 16px 46px rgba(0,0,0,.4);
+    overflow: hidden;
+  }
+  .exp-photo {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: #09150f;
+  }
+  .exp-photo img {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    object-fit: cover;
+    object-position: right center;
+    background: #09150f;
+  }
+  .exp-photo figcaption {
+    flex: 0 0 auto;
+    padding: .4em .7em .5em;
+    color: var(--mute);
+    font-size: max(12px, calc(var(--sh) * 0.0145));
+    line-height: 1.4;
+  }
+  .exp-main {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(180deg, #163528 0%, #0e241b 42%, #0c1f16 100%);
+  }
+  .exp-panel {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: .85em 1.05em .45em;
+    overscroll-behavior: contain;
+  }
+  .exp-panel .phase {
+    color: var(--gold);
+    letter-spacing: .14em;
+    font-size: max(13px, calc(var(--sh) * 0.016));
+    margin-bottom: .28em;
+  }
+  .exp-panel h2 {
+    font-weight: 700;
+    font-size: max(26px, calc(var(--sh) * 0.038));
+    line-height: 1.18;
+    margin-bottom: .28em;
+  }
+  .exp-panel .ask {
+    color: var(--cream3);
+    font-size: max(17px, calc(var(--sh) * 0.022));
+    line-height: 1.4;
+    margin-bottom: .65em;
+    padding: .05em 0 .05em .65em;
+    border-left: 3px solid var(--gold);
+  }
+  .block { margin-bottom: .55em; }
+  .block h3 {
+    font-size: max(13px, calc(var(--sh) * 0.016));
+    color: var(--gold);
+    letter-spacing: .08em;
+    font-weight: 700;
+    margin-bottom: .18em;
+  }
+  .block p {
+    font-size: max(16px, calc(var(--sh) * 0.019));
+    line-height: 1.48;
+    color: var(--cream2);
+  }
+  .exp-panel.chart .ask { margin-bottom: .4em; }
+  .exp-panel.chart .block { margin-bottom: .38em; }
+  .exp-actions {
+    flex: 0 0 auto;
+    display: flex;
+    gap: .5em;
+    padding: .6em .85em .7em;
+    border-top: 1px solid rgba(230,217,158,.22);
+    background: #0c1f16;
+  }
+  .exp-actions button { flex: 1; }
+
+  .waffles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .55em;
+    align-items: start;
+    margin: .15em 0 .25em;
+  }
+  .waffle-col h4 {
+    font-size: max(13px, calc(var(--sh) * 0.016));
+    font-weight: 600;
+    color: var(--cream);
+    margin-bottom: .2em;
+  }
+  .grid10 {
+    display: grid;
+    grid-template-columns: repeat(20, 1fr);
+    gap: 1.5px;
+    width: 100%;
+  }
+  .cell {
+    aspect-ratio: 1;
+    border-radius: 1px;
+    background: #3d5c4c;
+  }
+  .cell.on { background: var(--gold2); }
+  .pct {
+    margin-top: .22em;
+    font-size: max(20px, calc(var(--sh) * 0.028));
+    font-weight: 700;
+    color: var(--cream);
+    line-height: 1.1;
+  }
+  .pct.ring {
+    display: inline-block;
+    border: 1.5px solid var(--gold);
+    border-radius: 999px;
+    padding: .02em .32em .04em;
+  }
+  .waffle-note {
+    color: var(--mute);
+    font-size: max(13px, calc(var(--sh) * 0.015));
+    line-height: 1.4;
+  }
+
+  #notes {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 8;
+    max-height: 32%;
+    overflow: auto;
+    background: rgba(6,14,10,.96);
+    border-top: 1px solid rgba(230,217,158,.4);
+    padding: .7em 1.2em .85em;
+    transform: translateY(105%);
+    transition: transform .32s cubic-bezier(.16,.84,.32,1);
+  }
+  body.notes-on #notes { transform: none; }
+  #notes .notes-kicker {
+    color: var(--gold);
+    font-size: max(13px, calc(var(--sh) * 0.015));
+    letter-spacing: .08em;
+    margin-bottom: .25em;
+  }
+  #note-text {
+    color: var(--cream2);
+    font-size: max(16px, calc(var(--sh) * 0.018));
+    line-height: 1.5;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+</style>
+</head>
+<body class="intro">
+<div id="stage">
+  <div id="map-scene">
+    <svg id="map-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet" aria-label="长汀讲解动线示意图">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#1a3328"/>
+          <stop offset="55%" stop-color="#10291d"/>
+          <stop offset="100%" stop-color="#0a1c14"/>
+        </linearGradient>
+        <pattern id="ph-village" patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox" width="1" height="1">
+          <image href="assets/village-foot.jpg" width="1" height="1" preserveAspectRatio="xMidYMid slice"/>
+        </pattern>
+        <pattern id="ph-red" patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox" width="1" height="1">
+          <image href="assets/red-soil.jpg" width="1" height="1" preserveAspectRatio="xMidYMid slice"/>
+        </pattern>
+        <pattern id="ph-slope" patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox" width="1" height="1">
+          <image href="assets/red-soil.jpg" width="1" height="1" preserveAspectRatio="xMidYMid slice"/>
+        </pattern>
+        <pattern id="ph-principle" patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox" width="1" height="1">
+          <image href="assets/mist-forest.jpg" width="1" height="1" preserveAspectRatio="xMidYMid slice"/>
+        </pattern>
+        <pattern id="ph-same" patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox" width="1" height="1">
+          <image href="assets/nantang.jpg" width="1" height="1" preserveAspectRatio="xMidYMid slice"/>
+        </pattern>
+        <pattern id="ph-nantang" patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox" width="1" height="1">
+          <image href="assets/nantang-village.jpg" width="1" height="1" preserveAspectRatio="xMidYMid slice"/>
+        </pattern>
+        <pattern id="ph-farm" patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox" width="1" height="1">
+          <image href="assets/farm-fruit.jpg" width="1" height="1" preserveAspectRatio="xMidYMid slice"/>
+        </pattern>
+        <pattern id="ph-look" patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox" width="1" height="1">
+          <image href="assets/cover-forest.jpg" width="1" height="1" preserveAspectRatio="xMidYMid slice"/>
+        </pattern>
+        <pattern id="ph-gully" patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox" width="1" height="1">
+          <image href="assets/road-forest.jpg" width="1" height="1" preserveAspectRatio="xMidYMid slice"/>
+        </pattern>
+        <pattern id="ph-chestnut" patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox" width="1" height="1">
+          <image href="assets/chestnut-path.jpg" width="1" height="1" preserveAspectRatio="xMidYMid slice"/>
+        </pattern>
+      </defs>
+      <rect width="1600" height="900" fill="url(#sky)"/>
+      <g id="world">
+        <g opacity=".95">
+          <path d="M-20 430 C 200 360, 380 400, 560 320 C 760 220, 980 260, 1220 180 C 1400 120, 1580 160, 1660 140 L 1660 920 L -20 920 Z" fill="#0f2418"/>
+          <path d="M-20 560 C 180 500, 340 540, 520 470 C 740 380, 980 500, 1200 440 C 1380 400, 1600 480, 1660 460 L 1660 920 L -20 920 Z" fill="#17382c"/>
+          <path d="M-20 700 C 220 640, 420 720, 680 660 C 920 600, 1180 730, 1460 680 C 1580 660, 1660 700, 1660 700 L 1660 920 L -20 920 Z" fill="#1c4032"/>
+        </g>
+        <path d="M300 500 C 350 470, 410 490, 470 430 C 500 460, 430 560, 360 580 C 320 560, 300 530, 300 500 Z" fill="#6b3a28" opacity=".7"/>
+        <path d="M330 520 C 370 500, 420 520, 450 480 C 430 530, 380 560, 340 555 Z" fill="#8b4a32" opacity=".65"/>
+        <path d="M-10 780 C 200 760, 360 820, 560 790 C 820 750, 1040 820, 1300 800 C 1480 786, 1620 820, 1660 810" fill="none" stroke="#2c5c52" stroke-width="18" opacity=".55" stroke-linecap="round"/>
+        <path d="M-10 780 C 200 760, 360 820, 560 790 C 820 750, 1040 820, 1300 800 C 1480 786, 1620 820, 1660 810" fill="none" stroke="#3a7a6c" stroke-width="6" opacity=".4" stroke-linecap="round"/>
+        <text x="620" y="768" fill="#8fb8aa" font-size="13" opacity=".9">汀江上游（示意）</text>
+        <g id="path-segs"></g>
+        <g id="traveler" opacity="0">
+          <circle r="11" fill="#f3e7b8" opacity=".28"/>
+          <circle r="6.5" fill="#f6ebc4" stroke="#10291d" stroke-width="1.5"/>
+        </g>
+        <g id="stations"></g>
+        <g id="route-ui" pointer-events="none"></g>
+      </g>
+    </svg>
+  </div>
+  <div id="spot" aria-hidden="true"></div>
+
+  <header id="hud-top">
+    <div class="title-block">
+      <h1>从长汀水土流失治理看人与自然的物质变换</h1>
+      <p class="sub">讲解动线示意图，不是测绘底图，也不是游览线路。动线用来走清论证：断裂 — 修复 — 重构。核心原理：劳动是人与自然之间物质变换的中介。</p>
+    </div>
+    <div class="legend" aria-hidden="true">
+      <span><i class="b"></i>断裂</span>
+      <span><i class="f"></i>修复</span>
+      <span><i class="r"></i>重构</span>
+    </div>
+  </header>
+
+  <div id="mid">
+    <div id="hud-cta">
+      <p class="where" id="where"></p>
+      <p class="nextline" id="hint-next"></p>
+      <button class="cta" id="btn-enter" type="button">走进这一站</button>
+    </div>
+    <div id="explore" aria-hidden="true">
+      <div class="sheet">
+        <figure class="exp-photo">
+          <img id="exp-img" alt="" draggable="false" />
+          <figcaption id="exp-cap"></figcaption>
+        </figure>
+        <div class="exp-main">
+          <div class="exp-panel" id="exp-panel"></div>
+          <div class="exp-actions">
+            <button class="ghost" id="btn-map" type="button">回到线路图<kbd>M</kbd></button>
+            <button class="cta" id="btn-continue" type="button">沿路继续</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer id="hud-bottom">
+    <div class="rail-phases" aria-hidden="true">
+      <span class="ph-start">起问</span>
+      <span class="ph-break">断裂</span>
+      <span class="ph-hinge">枢纽</span>
+      <span class="ph-fix">修复</span>
+      <span class="ph-rebuild">重构</span>
+    </div>
+    <div id="minipath" role="navigation" aria-label="十一站动线"></div>
+    <p id="keys">空格 或 → 向前　　← 返回　　M / Esc 线路图　　N 讲稿　　F 全屏　　Home 起点</p>
+  </footer>
+
+  <div id="tip" role="tooltip"></div>
+
+  <div id="intro">
+    <div class="card">
+      <div class="kicker">超级风暴组　·　马克思主义基本原理实践汇报</div>
+      <h2>按研究主题走这条动线，不是沿线看风景</h2>
+      <p>我们要分析的是：劳动如何中介人与自然之间的物质变换。每一个站点都回答三件事——这个地点说明了什么、对应教材哪一条节目、提出了什么问题或限度。</p>
+      <p>图上的位置是讲解安排，不表示精确地理距离，也不是官方测绘底图。</p>
+      <ol class="phase-track">
+        <li>起问</li>
+        <li>断裂</li>
+        <li>枢纽</li>
+        <li>修复</li>
+        <li>重构</li>
+      </ol>
+      <div class="key-row">
+        <span>空格 / → 沿路向前</span>
+        <span>← 回到线路图，再按回到上一站</span>
+        <span>M / Esc 线路图</span>
+        <span>N 讲稿（仅汇报人）</span>
+        <span>F 全屏</span>
+        <span>Home 回到起点</span>
+      </div>
+      <button class="cta" id="btn-start" type="button">开始沿路分析</button>
+    </div>
+  </div>
+
+  <aside id="notes" aria-hidden="true">
+    <p class="notes-kicker">讲稿 · 仅汇报人 · 再按 N 关闭</p>
+    <p id="note-text"></p>
+  </aside>
+  <p id="live" class="sr" aria-live="polite"></p>
+</div>
+
+<script>
+(function () {
+  const LAST = 10;
+  const NS = "http://www.w3.org/2000/svg";
+  const PTS = [
+    { x: 200, y: 700, labelX: 200, labelY: 752, anchor: "middle" },
+    { x: 360, y: 560, labelX: 360, labelY: 518, anchor: "middle" },
+    { x: 510, y: 430, labelX: 510, labelY: 388, anchor: "middle" },
+    { x: 700, y: 290, labelX: 700, labelY: 248, anchor: "middle" },
+    { x: 880, y: 380, labelX: 880, labelY: 338, anchor: "middle" },
+    { x: 1000, y: 540, labelX: 1000, labelY: 586, anchor: "middle" },
+    { x: 1180, y: 680, labelX: 1180, labelY: 726, anchor: "middle" },
+    { x: 1360, y: 500, labelX: 1360, labelY: 458, anchor: "middle" },
+    { x: 1300, y: 320, labelX: 1390, labelY: 320, anchor: "start" },
+    { x: 1120, y: 190, labelX: 1120, labelY: 148, anchor: "middle" },
+    { x: 100, y: 640, labelX: 100, labelY: 598, anchor: "middle" }
+  ];
+
+  const STATIONS = [
+    {
+      name: "村子 · 灶台",
+      short: "灶台",
+      place: "河田镇，科教园附近",
+      phase: "起问",
+      phaseKey: "start",
+      photo: "assets/village-foot.jpg",
+      pattern: "ph-village",
+      role: "从一户人家的燃料问起，进入物质变换",
+      ask: "山要封起来，原来上山取柴的家庭怎么办？",
+      show: "物质变换不是抽象概念，它发生在灶台边：林木变成柴薪，才能做成这一顿饭。封山要能持续，先得看见这种日常劳动。",
+      textbook: "第二章第一节「实践与认识」：科学的实践观及其意义；实践的本质与基本结构。物质生产实践处理的是人与自然的关系。",
+      limit: "只谈封山、不谈燃料，等于只看山、不看人的劳动。后面的治理都要回到这个起点。",
+      notes: "开场不要把地图讲成风景介绍。先把问题放下：封山以后，这户人家烧什么？我们用劳动是人与自然之间物质变换的中介，来分析长汀。对应教材第二章第一节。"
+    },
+    {
+      name: "崩岗实验对照区",
+      short: "红土",
+      place: "长汀水土保持科教园",
+      phase: "断裂",
+      phaseKey: "break",
+      photo: "assets/red-soil.jpg",
+      pattern: "ph-red",
+      role: "看见变换通道失衡时，水和土怎样走失",
+      ask: "雨落在裸露的红土上，物质变换在坡面上出了什么问题？",
+      show: "本组用“断裂”指变换通道失衡：坡面少了草木遮护，雨水汇在一起，泥沙顺坡而下。这不是另引入后来的“代谢断裂”学说，而是对劳动方式超出山地恢复能力的概括。",
+      textbook: "第一章第一节「世界的多样性与物质统一性」：物质及其存在方式；物质与意识的辩证关系；世界的物质统一性。意识能动性以尊重客观规律为前提。",
+      limit: "对照区能帮我们认出侵蚀的形态。要解释为什么会有这么多裸坡，还得走回山下的生活。",
+      notes: "看清形态后立刻收回到分析：水和土走失，是物质变换在坡面上失衡。对应第一章第一节，尊重水土运移的规律。"
+    },
+    {
+      name: "山坡 · 越穷越垦",
+      short: "越穷越垦",
+      place: "同一条坡面的劳动机制",
+      phase: "断裂",
+      phaseKey: "break",
+      photo: "assets/red-soil.jpg",
+      pattern: "ph-slope",
+      role: "把流失还原为柴、坡地、表土的循环",
+      ask: "上山取柴、开坡种地，为何会变成“越穷越垦”？",
+      show: "柴进了灶，坡地能种粮，这是人通过劳动从自然取得生活资料。砍得快过长得，表土被雨水带走，下一季更难种，压力又转成新的开垦。单个家庭合理的选择，放到流域就会超出恢复。",
+      textbook: "第三章第一节「社会存在与社会意识」：自然环境、物质生产属于社会存在。也呼应第一章第一节：劳动必须顺应客观规律。",
+      limit: "治理如果只补苗、不改变劳动条件，循环还可能转回去。",
+      notes: "用柴、坡地、表土三下说清机制即可，不要在这一站堆全县数字。对应第三章第一节。"
+    },
+    {
+      name: "原理站",
+      short: "原理",
+      place: "课内原理，不是游览点",
+      phase: "枢纽",
+      phaseKey: "hinge",
+      photo: "assets/mist-forest.jpg",
+      pattern: "ph-principle",
+      role: "为前面的断裂命名，再决定后面怎样修复",
+      ask: "劳动在这场变换里到底担任什么？",
+      show: "核心原理：劳动是人与自然之间物质变换的中介。中央编译局译《马克思恩格斯全集》第2版第44卷、《资本论》第一卷第五章：「劳动首先是人和自然之间的过程，是人以自身的活动来中介、调整和控制人和自然之间的物质变换的过程。」劳动过程「是人和自然之间的物质变换的一般条件，是人类生活的永恒的自然条件」。今天怎样劳动，会给明天留下怎样的土层和草木。",
+      textbook: "对准2023年版教材官方目录，只标节名，不转述未核验的教材原句。第一章第一节「世界的多样性与物质统一性」；第二章第一节「实践与认识」；第二章第三节「认识世界和改造世界」（一切从实际出发，实事求是）；第三章第一节「社会存在与社会意识」；第三章第三节「人民群众是历史的创造者」。",
+      limit: "「人不负青山」只作当代表述，不是本课核心原理。也不把“断裂”写成教材既有术语。",
+      notes: "这一站把原理读清楚。强调中介、调整和控制，不是人对自然为所欲为。教材只报目录，不要念成教材引文。后面各站都是在用这个原理分析。"
+    },
+    {
+      name: "同一片山，两种用法",
+      short: "两种用法",
+      place: "河田镇南塘村一带",
+      phase: "修复",
+      phaseKey: "fix",
+      photo: "assets/nantang.jpg",
+      pattern: "ph-same",
+      role: "比较两种劳动怎样中介同一场变换",
+      ask: "同样是劳动，取柴和留草会给明天留下什么不同的条件？",
+      show: "一个方向：树木变成柴薪，满足当下生活。另一个方向：坡中留草，减慢水流、拦住泥沙，来年种果还能用这层土。中介不只是“取走”，也包括“调整留下什么”。",
+      textbook: "第二章第一节「实践的本质与基本结构」：物质生产实践处理人与自然的关系，劳动在其中担任中介。",
+      limit: "治山如果不同时考虑农户怎样生活，修复很难持续。",
+      notes: "左右对比说完即可。对应第二章第一节。下一站看燃料替代如何改变劳动条件。"
+    },
+    {
+      name: "河田镇南塘村",
+      short: "南塘",
+      place: "灶边换燃料",
+      phase: "修复",
+      phaseKey: "fix",
+      photo: "assets/nantang-village.jpg",
+      pattern: "ph-nantang",
+      role: "用改变燃料的劳动，给幼林留下生长时间",
+      ask: "封山以后，村民用什么烧饭，山才有机会长回来？",
+      show: "以煤代柴，是长汀在当时条件下减轻薪柴压力的办法。燃料一换，山下的劳动方式变了，山上的变换条件才有机会恢复。",
+      textbook: "第一章第一节（尊重客观规律）与第二章第一节（实践改变人与自然的关系）。",
+      limit: "这是历史条件中的办法，不是向今天所有地方开出的永恒能源处方。各地选择替代能源，还要看价格和当地条件。",
+      notes: "一定要交代历史条件，避免听成“今天还要一律烧煤”。然后把话头转到坡面生产怎样继续进行。"
+    },
+    {
+      name: "三洲镇丰盈农场",
+      short: "农场",
+      place: "坡中留草带 · 猪—沼—果",
+      phase: "修复",
+      phaseKey: "fix",
+      photo: "assets/farm-sanzhou.jpg",
+      pattern: "ph-farm",
+      role: "生产仍要进行时，怎样把物质接回坡面",
+      ask: "果园还要经营，养分怎样回到土里，而不把表土再冲走？",
+      show: "山顶留林、坡中留草、坡脚种草，让雨水流慢、表土多留。猪粪进沼池，沼气可做饭，沼液给果树施肥——把养殖产生的物质接回生产过程。",
+      textbook: "第二章第一节「实践的本质与基本结构」。",
+      limit: "林下种养同样要看地块承受能力，避免为增收再度损伤刚恢复的坡面。",
+      notes: "修复不是停止劳动，而是调整劳动方式。提一句承受能力，为后面的三笔账留接口。"
+    },
+    {
+      name: "望远 · 全县成效与限度",
+      short: "成效限度",
+      place: "县级口径，不是某一条沟的照片",
+      phase: "重构",
+      phaseKey: "rebuild",
+      photo: "assets/cover-forest.jpg",
+      pattern: "ph-look",
+      role: "用全县数字看总体好转，同时划清它说明不了什么",
+      ask: "每百亩从约三十二亩流失到约六亩，能说明什么，不能说明什么？",
+      show: "chart",
+      textbook: "第二章第三节「认识世界和改造世界」：一切从实际出发，实事求是。数字要按其尺度来用。",
+      limit: "1985年31.5%、2020年6.78%、2025年6.18%，来源是国家发展改革委（2022）与《南方日报》（2026年9月12日）。县级平均数说明总体好转，不能归因到某一项措施或某一块坡地。书面建议书另列2025年底6.31%口径，台上不用，不相混用。",
+      notes: "把三个数说清楚，立刻补限度：不能靠这个数判断某一条沟、某一项措施。两套口径不要混。对应第二章第三节实事求是。"
+    },
+    {
+      name: "同一条沟",
+      short: "雨后同沟",
+      place: "管护情境（小组建议）",
+      phase: "重构",
+      phaseKey: "rebuild",
+      photo: "assets/road-forest.jpg",
+      pattern: "ph-gully",
+      role: "把评价从全县平均数落到下一次降雨",
+      ask: "下次下雨，同一条沟还在不在扩大？",
+      show: "遥感看到的裸斑，可能是季节变化，也可能是侵蚀还在发展。更贴切的检验：当天在固定位置拍照、量沟宽；修护时查草带和排水；下一场雨后再回到原处比较。沟还在扩大，就调整措施，而不是只登记补苗和投资。",
+      textbook: "第二章第三节「一切从实际出发，实事求是」。认识要随实践的检验而调整。",
+      limit: "这是台上要保留的实际问题。不在这里逐条宣读建议书里的五条正式建议。",
+      notes: "用当天、修护时、下一场雨后三步走完。对应实事求是。不要把五条建议念完。"
+    },
+    {
+      name: "露湖村板栗林",
+      short: "三笔账",
+      place: "项公亭板栗示范基地一带",
+      phase: "重构",
+      phaseKey: "rebuild",
+      photo: "assets/chestnut-path.jpg",
+      pattern: "ph-chestnut",
+      role: "问生态收益有没有回到护林的人手里",
+      ask: "护林的人，能分到多少？",
+      show: "林下经营和碳汇交易是不同案例。一次成交额不等于农户收入。建议把三笔账讲清楚：核证花了多少，巡护留了多少，参与管护的农户实际拿到多少。交易收入会波动，基础管护经费还需要稳定来源。",
+      textbook: "第三章第三节「人民群众是历史的创造者」。把视线落到实际参与管护的群众。",
+      limit: "我们没有编造到户金额。讲不清这三笔账，就难以判断“谁在护山、谁能从中得到收入”。",
+      notes: "三笔账点名即可，不要发明数字。对应第三章第三节。然后把路领回村子。"
+    },
+    {
+      name: "回到村子",
+      short: "回村",
+      place: "还是灶台边的那一问，加深一层",
+      phase: "重构",
+      phaseKey: "rebuild",
+      photo: "assets/cover-forest.jpg",
+      pattern: "ph-village",
+      role: "用开头的问题收住原理：今天的劳动给明天留下什么",
+      ask: "封山以后，村民烧什么？今天还要问：谁来护山，谁能从中得到收入？",
+      show: "一户人家有了替代燃料，山坡才有机会慢慢长回来。读完这条动线，原理就具体了：今天的劳动改变自然，也给明天的劳动留下条件。巩固治理，要把地块是否稳定、村民能否持续受益一起列为评价标准。",
+      textbook: "收束到核心原理，并回扣第二章第一节（劳动中介）与第三章第三节（护山的群众）。",
+      limit: "不必在台上把五条书面建议逐条宣读。把两个实际问题留下即可：雨后同沟，以及三笔账。",
+      notes: "回到开场原话，再补上谁护山、谁受益。致谢后结束。时长收在六到八分钟。"
+    }
+  ];
+
+  const stage = document.getElementById("stage");
+  const svg = document.getElementById("map-svg");
+  const world = document.getElementById("world");
+  const segsG = document.getElementById("path-segs");
+  const stationsG = document.getElementById("stations");
+  const routeUi = document.getElementById("route-ui");
+  const traveler = document.getElementById("traveler");
+  const spot = document.getElementById("spot");
+  const mini = document.getElementById("minipath");
+  const tip = document.getElementById("tip");
+  const explore = document.getElementById("explore");
+  const intro = document.getElementById("intro");
+  const panel = document.getElementById("exp-panel");
+  const expImg = document.getElementById("exp-img");
+  const expCap = document.getElementById("exp-cap");
+  const noteEl = document.getElementById("note-text");
+  const whereEl = document.getElementById("where");
+  const hintNext = document.getElementById("hint-next");
+  const btnEnter = document.getElementById("btn-enter");
+  const btnCont = document.getElementById("btn-continue");
+  const live = document.getElementById("live");
+
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let cur = 0;
+  let mode = "map";
+  let maxReached = 0;
+  let introOn = true;
+  let gen = 0;
+  let travel = null;
+  let cam = { x: 0, y: 0 };
+  let spotPx = { x: 480, y: 420 };
+  const stationNodes = [];
+  const labelNodes = [];
+  const segEls = [];
+
+  function size() {
+    stage.style.setProperty("--sh", stage.clientHeight + "px");
+  }
+  size();
+  window.addEventListener("resize", size);
+
+  function curve(a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const cx1 = a.x + dx * 0.35 - dy * 0.08;
+    const cy1 = a.y + dy * 0.35 + dx * 0.08;
+    const cx2 = a.x + dx * 0.65 - dy * 0.05;
+    const cy2 = a.y + dy * 0.65 + dx * 0.05;
+    return "M " + a.x + " " + a.y + " C " + cx1 + " " + cy1 + ", " + cx2 + " " + cy2 + ", " + b.x + " " + b.y;
+  }
+  function returnPath() {
+    const a = PTS[9], b = PTS[10];
+    return "M " + a.x + " " + a.y + " C 820 120, 420 260, 300 520 C 250 620, 230 680, " + b.x + " " + b.y;
+  }
+  const SEG_D = PTS.slice(0, -1).map(function (p, i) {
+    return i === 9 ? returnPath() : curve(p, PTS[i + 1]);
+  });
+
+  function svgEl(name, attrs) {
+    const node = document.createElementNS(NS, name);
+    Object.keys(attrs || {}).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+    return node;
+  }
+
+  SEG_D.forEach(function (d, i) {
+    const p = svgEl("path", { d: d, "data-i": i });
+    p.classList.add("seg", "future");
+    segsG.appendChild(p);
+    segEls.push(p);
+  });
+
+  STATIONS.forEach(function (s, i) {
+    const p = PTS[i];
+    const g = svgEl("g", { class: "station", "data-i": i, transform: "translate(" + p.x + "," + p.y + ")", role: "button", "aria-label": (i + 1) + " " + s.name });
+    g.appendChild(svgEl("circle", { class: "pulse", r: 28 }));
+    g.appendChild(svgEl("circle", { class: "ring", r: 30 }));
+    const disc = svgEl("circle", { r: 23, fill: "url(#" + s.pattern + ")", stroke: "#0c1f16", "stroke-width": 2 });
+    g.appendChild(disc);
+    const num = svgEl("text", { class: "st-num", "text-anchor": "middle", y: 46 });
+    num.textContent = String(i + 1).padStart(2, "0");
+    g.appendChild(num);
+    const lab = svgEl("text", { class: "st-label", x: p.labelX, y: p.labelY, "text-anchor": p.anchor });
+    lab.textContent = s.short;
+    stationsG.appendChild(g);
+    stationsG.appendChild(lab);
+    stationNodes.push(g);
+    labelNodes.push(lab);
+    g.addEventListener("pointerenter", function () { showTip(i); });
+    g.addEventListener("pointerleave", hideTip);
+    g.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      onStationClick(i);
+    });
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "mini-step";
+    btn.dataset.i = String(i);
+    btn.dataset.phase = s.phaseKey;
+    btn.innerHTML = "<b>" + (i + 1) + "</b><span>" + s.short + "</span>";
+    btn.addEventListener("click", function () { onStationClick(i); });
+    mini.appendChild(btn);
+  });
+
+  STATIONS.forEach(function (s) {
+    const im = new Image();
+    im.src = s.photo;
+  });
+
+  function phaseOfSeg(i) {
+    if (i <= 2) return "ph-break";
+    if (i <= 6) return "ph-fix";
+    return "ph-rebuild";
+  }
+
+  function render(justDone) {
+    segEls.forEach(function (p, i) {
+      p.className.baseVal = "seg " + phaseOfSeg(i);
+      if (i < cur) p.classList.add("done");
+      else if (i === cur && cur < LAST) p.classList.add("next");
+      else p.classList.add("future");
+      if (i === justDone) {
+        const len = p.getTotalLength();
+        p.style.setProperty("--len", len);
+        p.classList.add("draw");
+        window.setTimeout(function () { p.classList.remove("draw"); }, 700);
+      }
+    });
+    stationNodes.forEach(function (g, i) {
+      g.classList.remove("current", "done", "locked", "beacon");
+      if (i === cur) g.classList.add("current");
+      else if (i === cur + 1) g.classList.add("beacon");
+      if (i === cur) { /* current owns the ring */ }
+      else if (i <= maxReached) g.classList.add("done");
+      else g.classList.add("locked");
+      if (i === cur) g.classList.remove("locked");
+      const open = i <= maxReached;
+      g.setAttribute("aria-disabled", open ? "false" : "true");
+    });
+    labelNodes.forEach(function (lab, i) {
+      lab.classList.remove("current", "locked");
+      if (i === cur) lab.classList.add("current");
+      else if (i > maxReached) lab.classList.add("locked");
+    });
+    mini.querySelectorAll(".mini-step").forEach(function (el) {
+      const i = +el.dataset.i;
+      el.classList.remove("current", "done", "locked", "next");
+      if (i === cur) el.classList.add("current");
+      else if (i <= maxReached) el.classList.add("done");
+      else el.classList.add("locked");
+      if (i === cur + 1) el.classList.add("next");
+      el.setAttribute("aria-current", i === cur ? "step" : "false");
+      const s = STATIONS[i];
+      el.title = i > maxReached ? "还没走到。请从当前站沿路继续。" : s.phase + " · " + s.name;
+    });
+
+    const here = STATIONS[cur];
+    whereEl.textContent = "当前第 " + (cur + 1) + " / 11 站 · " + here.phase + " · " + here.short;
+    if (cur < LAST) {
+      hintNext.hidden = false;
+      hintNext.textContent = "沿这条路走 → 下一站「" + STATIONS[cur + 1].short + "」";
+    } else {
+      hintNext.hidden = false;
+      hintNext.textContent = "动线回到村子，可以在这里收束";
+    }
+    btnEnter.textContent = "";
+    btnEnter.append("走进这一站「" + here.short + "」");
+    const enterK = document.createElement("kbd");
+    enterK.textContent = "空格";
+    btnEnter.append(enterK);
+
+    if (cur < LAST) {
+      btnCont.style.display = "";
+      btnCont.textContent = "";
+      btnCont.append("沿路继续　下一站「" + STATIONS[cur + 1].short + "」");
+      const k = document.createElement("kbd");
+      k.textContent = "空格";
+      btnCont.append(k);
+    } else {
+      btnCont.style.display = "";
+      btnCont.textContent = "";
+      btnCont.append("动线走完 · 回到线路图");
+    }
+    noteEl.textContent = here.notes;
+    placeRouteCue();
+    document.title = "第" + (cur + 1) + "站 · " + here.short + " — 长汀动线";
+  }
+
+  function placeRouteCue() {
+    routeUi.textContent = "";
+    if (introOn || cur >= LAST || mode === "explore") return;
+    const path = segEls[cur];
+    const len = path.getTotalLength();
+    let best = null;
+    for (let t = 0.24; t <= 0.58; t += 0.06) {
+      const mid = path.getPointAtLength(len * t);
+      const ahead = path.getPointAtLength(Math.min(len - 0.5, len * t + 14));
+      const tang = Math.atan2(ahead.y - mid.y, ahead.x - mid.x);
+      [1, -1].forEach(function (sign) {
+        [42, 64].forEach(function (dist) {
+          const x = mid.x + Math.sin(tang) * dist * sign;
+          const y = mid.y - Math.cos(tang) * dist * sign;
+          let minD = Infinity;
+          PTS.forEach(function (p) {
+            minD = Math.min(minD, Math.hypot(p.x - x, p.y - y));
+          });
+          const inside = x > 90 && x < 1500 && y > 130 && y < 760;
+          const score = (inside ? minD : -200) - Math.abs(t - 0.4) * 20;
+          if (!best || score > best.score) best = { t: t, x: x, y: y, score: score, minD: minD };
+        });
+      });
+    }
+    let tArr = Math.min(0.74, best.t + 0.2);
+    let a = path.getPointAtLength(len * tArr);
+    const next = PTS[cur + 1];
+    if (Math.hypot(a.x - next.x, a.y - next.y) < 56) tArr = best.t + 0.08;
+    a = path.getPointAtLength(len * tArr);
+    const b = path.getPointAtLength(Math.min(len, len * tArr + 18));
+    const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    routeUi.appendChild(svgEl("polygon", {
+      points: "0,-7 16,0 0,7",
+      fill: "#f3e7b8",
+      transform: "translate(" + a.x + "," + a.y + ") rotate(" + ang + ")"
+    }));
+    addPill(best.x, best.y, "下一站 · " + STATIONS[cur + 1].short);
+  }
+
+  function addPill(x, y, text) {
+    const t = svgEl("text", {
+      x: x, y: y,
+      "text-anchor": "middle",
+      fill: "#f4f0d8",
+      "font-size": "15",
+      "font-family": "Microsoft YaHei, WenQuanYi Micro Hei, sans-serif",
+      "font-weight": "700"
+    });
+    t.textContent = text;
+    routeUi.appendChild(t);
+    const box = t.getBBox();
+    const r = svgEl("rect", {
+      x: box.x - 8,
+      y: box.y - 4,
+      width: box.width + 16,
+      height: box.height + 8,
+      rx: 9,
+      fill: "rgba(12,31,22,.9)",
+      stroke: "rgba(230,217,158,.5)"
+    });
+    routeUi.insertBefore(r, t);
+  }
+
+  function showTip(i) {
+    const s = STATIONS[i];
+    const locked = i > maxReached;
+    tip.style.display = "block";
+    tip.innerHTML = "<b>" + (i + 1) + "　" + s.name + "</b>" + s.phase + " · " + s.role +
+      (locked ? "<br>还没走到。请从当前站沿路继续，站点点亮后再进入。" : "");
+    const pos = stationPx(i);
+    const flip = pos.y < 120;
+    tip.style.left = Math.max(8, Math.min(stage.clientWidth - 8, pos.x)) + "px";
+    tip.style.top = pos.y + "px";
+    tip.style.transform = flip ? "translate(-50%, 18px)" : "translate(-50%, calc(-100% - 18px))";
+  }
+  function hideTip() { tip.style.display = "none"; }
+
+  function stationPx(i) {
+    const pt = svg.createSVGPoint();
+    pt.x = PTS[i].x;
+    pt.y = PTS[i].y;
+    const ctm = world.getScreenCTM();
+    if (!ctm) return { x: 0, y: 0 };
+    const s = pt.matrixTransform(ctm);
+    const r = stage.getBoundingClientRect();
+    return { x: s.x - r.left, y: s.y - r.top };
+  }
+
+  function pointOn(segIndex, t) {
+    const path = segEls[segIndex];
+    const len = path.getTotalLength();
+    return path.getPointAtLength(Math.max(0, Math.min(len, len * t)));
+  }
+
+  function waffle() {
+    const cols = [
+      { y: "1985 年", pct: "31.5%", n: 32 },
+      { y: "2020 年", pct: "6.78%", n: 7 },
+      { y: "2025 年", pct: "6.18%", n: 6, ring: true }
+    ];
+    const wrap = document.createElement("div");
+    wrap.className = "waffles";
+    cols.forEach(function (c) {
+      const col = document.createElement("div");
+      col.className = "waffle-col";
+      const h = document.createElement("h4");
+      h.textContent = c.y;
+      const grid = document.createElement("div");
+      grid.className = "grid10";
+      for (let k = 0; k < 100; k++) {
+        const cell = document.createElement("div");
+        cell.className = "cell" + (k < c.n ? " on" : "");
+        grid.appendChild(cell);
+      }
+      const pct = document.createElement("div");
+      pct.className = "pct" + (c.ring ? " ring" : "");
+      pct.textContent = c.pct;
+      col.append(h, grid, pct);
+      wrap.appendChild(col);
+    });
+    const note = document.createElement("p");
+    note.className = "waffle-note";
+    note.textContent = "每格代表全县土地面积的 1%。金色格数取整，下方是实际流失率。";
+    const box = document.createElement("div");
+    box.append(wrap, note);
+    return box;
+  }
+
+  function block(title, node) {
+    const b = document.createElement("section");
+    b.className = "block";
+    const h = document.createElement("h3");
+    h.textContent = title;
+    b.append(h, node);
+    return b;
+  }
+  function para(text) {
+    const p = document.createElement("p");
+    p.textContent = text;
+    return p;
+  }
+
+  function fillPanel(i) {
+    const s = STATIONS[i];
+    expImg.src = s.photo;
+    expImg.alt = s.place;
+    expCap.textContent = s.place + "  ·  新华网 肖和勇 摄。讲解动线示意图中的站点，不表示精确坐标。";
+    panel.classList.toggle("chart", s.show === "chart");
+    panel.replaceChildren();
+    const phase = document.createElement("div");
+    phase.className = "phase";
+    phase.textContent = s.phase + "　·　第 " + (i + 1) + " / 11 站";
+    const h2 = document.createElement("h2");
+    h2.textContent = s.name;
+    const ask = document.createElement("p");
+    ask.className = "ask";
+    ask.textContent = s.ask;
+    const shown = s.show === "chart" ? waffle() : para(s.show);
+    panel.append(
+      phase,
+      h2,
+      ask,
+      block("这一站说明了什么", shown),
+      block("对应教材（2023 年版官方目录）", para(s.textbook)),
+      block("问题或限度", para(s.limit))
+    );
+    panel.scrollTop = 0;
+  }
+
+  function openExplore(i) {
+    if (i > maxReached) return;
+    cur = i;
+    maxReached = Math.max(maxReached, i);
+    mode = "explore";
+    travel = null;
+    document.body.classList.add("exploring");
+    fillPanel(i);
+    explore.classList.add("show");
+    explore.setAttribute("aria-hidden", "false");
+    hideTip();
+    render();
+    live.textContent = "第 " + (i + 1) + " 站，" + STATIONS[i].name + "，" + STATIONS[i].phase;
+  }
+
+  function revealMap() {
+    mode = "map";
+    explore.classList.remove("show");
+    explore.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("exploring");
+  }
+
+  function closeExplore() {
+    gen += 1;
+    travel = null;
+    revealMap();
+    render();
+  }
+
+  function onStationClick(i) {
+    if (introOn) return;
+    gen += 1;
+    if (i > maxReached) {
+      showTip(i);
+      window.setTimeout(hideTip, 1600);
+      return;
+    }
+    if (mode === "explore" && i === cur + 1) {
+      beginWalk(i);
+      return;
+    }
+    openExplore(i);
+  }
+
+  function beginWalk(to) {
+    const my = ++gen;
+    const from = cur;
+    cur = to;
+    maxReached = Math.max(maxReached, cur);
+    revealMap();
+    travel = { seg: from, t0: performance.now(), ms: reduced ? 0 : 480 };
+    render(from);
+    window.setTimeout(function () {
+      if (gen !== my) return;
+      openExplore(cur);
+    }, reduced ? 0 : 480);
+  }
+
+  function forward() {
+    if (introOn) { start(); return; }
+    if (mode === "explore" && cur < LAST) {
+      beginWalk(cur + 1);
+      return;
+    }
+    if (mode === "explore") {
+      closeExplore();
+      return;
+    }
+    gen += 1;
+    openExplore(cur);
+  }
+
+  function back() {
+    gen += 1;
+    travel = null;
+    if (introOn) return;
+    if (mode === "explore") {
+      revealMap();
+      render();
+      return;
+    }
+    if (cur > 0) {
+      cur -= 1;
+      render();
+    }
+  }
+
+  function goHome() {
+    gen += 1;
+    travel = null;
+    if (introOn) { start(); return; }
+    cur = 0;
+    revealMap();
+    render();
+    live.textContent = "回到第 1 站，灶台";
+  }
+
+  function start() {
+    introOn = false;
+    document.body.classList.remove("intro");
+    intro.classList.add("off");
+    intro.setAttribute("aria-hidden", "true");
+    cur = 0;
+    maxReached = 0;
+    mode = "map";
+    render();
+    live.textContent = "开始沿路分析。当前第 1 站，灶台。";
+  }
+
+  function toggleNotes() {
+    const on = document.body.classList.toggle("notes-on");
+    document.getElementById("notes").setAttribute("aria-hidden", on ? "false" : "true");
+  }
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () {});
+    else document.exitFullscreen();
+  }
+
+  document.getElementById("btn-start").addEventListener("click", function (e) { e.stopPropagation(); start(); });
+  btnEnter.addEventListener("click", function (e) { e.stopPropagation(); if (!introOn) { gen += 1; openExplore(cur); } });
+  document.getElementById("btn-map").addEventListener("click", function (e) { e.stopPropagation(); closeExplore(); });
+  btnCont.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (cur >= LAST && mode === "explore") closeExplore();
+    else forward();
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.repeat) return;
+    if (e.key === "n" || e.key === "N") { toggleNotes(); return; }
+    if (e.key === "f" || e.key === "F") { toggleFullscreen(); return; }
+    if (introOn && (e.key === " " || e.key === "Enter" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      start();
+      return;
+    }
+    if (introOn) return;
+    if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
+      e.preventDefault();
+      forward();
+    } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+      e.preventDefault();
+      back();
+    } else if (e.key === "Escape" || e.key === "m" || e.key === "M") {
+      e.preventDefault();
+      closeExplore();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      goHome();
+    }
+  });
+
+  function tick(now) {
+    const goalX = (800 - PTS[cur].x) * 0.045;
+    const goalY = (450 - PTS[cur].y) * 0.04;
+    const k = reduced ? 1 : 0.07;
+    cam.x += (goalX - cam.x) * k;
+    cam.y += (goalY - cam.y) * k;
+    world.setAttribute("transform", "translate(" + cam.x.toFixed(2) + "," + cam.y.toFixed(2) + ")");
+
+    const px = stationPx(cur);
+    const sk = reduced ? 1 : 0.12;
+    spotPx.x += (px.x - spotPx.x) * sk;
+    spotPx.y += (px.y - spotPx.y) * sk;
+    const radius = Math.max(200, stage.clientWidth * 0.28);
+    spot.style.background = "radial-gradient(circle " + radius.toFixed(0) + "px at " +
+      spotPx.x.toFixed(1) + "px " + spotPx.y.toFixed(1) + "px, rgba(8,20,14,0) 0%, rgba(8,20,14,.04) 50%, rgba(5,12,9,.28) 100%)";
+
+    if (travel && mode === "map") {
+      const t = travel.ms === 0 ? 1 : Math.min(1, (now - travel.t0) / travel.ms);
+      const eased = t * t * (3 - 2 * t);
+      const p = pointOn(travel.seg, eased);
+      traveler.setAttribute("transform", "translate(" + p.x + "," + p.y + ")");
+      traveler.setAttribute("opacity", "1");
+    } else if (mode === "map" && cur < LAST && !introOn) {
+      const u = reduced ? 0.15 : (now % 2400) / 2400;
+      const travelU = Math.min(1, u / 0.78);
+      const eased = travelU * travelU * (3 - 2 * travelU);
+      const fade = u < 0.78 ? 1 : 1 - (u - 0.78) / 0.22;
+      const p = pointOn(cur, eased);
+      traveler.setAttribute("transform", "translate(" + p.x + "," + p.y + ")");
+      traveler.setAttribute("opacity", String(fade));
+    } else if (mode === "map") {
+      traveler.setAttribute("transform", "translate(" + PTS[cur].x + "," + PTS[cur].y + ")");
+      traveler.setAttribute("opacity", introOn ? "0" : "1");
+    } else {
+      traveler.setAttribute("opacity", "0");
+    }
+    requestAnimationFrame(tick);
+  }
+
+  render();
+
+  const params = new URLSearchParams(location.search);
+  if (params.has("shot")) {
+    document.body.classList.add("shot");
+    start();
+    const s = Math.max(1, Math.min(11, +(params.get("s") || 1)));
+    const view = params.get("view") || "map";
+    maxReached = Math.max(s - 1, 0);
+    cur = s - 1;
+    if (view === "explore") openExplore(s - 1);
+    else { mode = "map"; render(); }
+    if (params.has("notes")) toggleNotes();
+  }
+
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
